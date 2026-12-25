@@ -1,4 +1,4 @@
-"""Synthetic e-commerce Flask monolith used as the migration subject.
+"""Sample e-commerce Flask monolith that the tool migrates.
 
 Bounded contexts (see ``eval/ground_truth.json``):
     Platform (shared kernel) : config, db, models, app
@@ -9,6 +9,6 @@ Bounded contexts (see ``eval/ground_truth.json``):
     Payments                 : payments
     Notifications            : notifications
 
-Modules import across context boundaries — Orders reaches most of them — so
-community detection on the dependency graph is non-trivial.
+Modules import across these contexts, and Orders reaches most of them, so clustering the
+dependency graph isn't trivial.
 """

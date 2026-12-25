@@ -1,5 +1,4 @@
-# The extracted microservice (generated FastAPI skeleton for the Orders context).
-# Build requires `make generate` to have produced generated/services/orders.
+# The generated Orders service. Run `make generate` before building.
 FROM python:3.11-slim
 
 WORKDIR /app

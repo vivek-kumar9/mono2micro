@@ -1,4 +1,4 @@
-"""HITL review logic + approval gate."""
+"""Review logic and the approval step."""
 from __future__ import annotations
 
 import json

@@ -1,11 +1,13 @@
-"""Code-generation driver: enforce the review gate, then emit the strangler topology.
+"""Code generation: check the approval file, then write the service, gateway and tests.
 
-Consumes the *approved* decomposition (never the raw proposal) and emits, for
-the approved extraction target:
-    generated/services/<slug>/   FastAPI microservice skeleton
-    generated/gateway/           strangler-fig gateway + route table
+Only the approved decomposition is used, never the raw proposal. For the approved
+extraction target it writes:
+
+    generated/services/<slug>/   FastAPI service skeleton
+    generated/gateway/           strangler gateway and route table
     generated/tests/             pytest contract tests
-Nothing here runs unless ``eval/approved_decomposition.json`` says approved.
+
+Nothing runs unless ``eval/approved_decomposition.json`` is marked approved.
 """
 from __future__ import annotations
 
@@ -50,7 +52,8 @@ def run(orch) -> None:
     target = approved.extraction_target
     slug = _slug(target).lower()
 
-    # (Re)generate contracts from the *approved* services so codegen matches HITL edits.
+    # Rebuild the contracts from the approved services, so edits made in review reach
+    # the generated code.
     contract_agent = ContractAgent(analysis)
     contracts_dir = GENERATED / "contracts"
     specs = contract_agent.generate_all(approved.services, contracts_dir)

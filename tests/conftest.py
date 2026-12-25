@@ -1,5 +1,6 @@
-"""Shared pytest fixtures. Ensures the project root is importable and provides
-cached analysis / decomposition artifacts for the tooling tests."""
+"""Shared fixtures. Puts the project root on the path and caches the analysis and
+decomposition results.
+"""
 from __future__ import annotations
 
 import json

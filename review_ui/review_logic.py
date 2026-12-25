@@ -1,8 +1,7 @@
-"""Pure logic behind the HITL review UI (kept separate so it is unit-testable).
+"""Logic behind the review app, kept out of the Streamlit code so it can be unit-tested.
 
-The Streamlit app is a thin shell over these functions: it loads the proposed
-decomposition, lets a human reassign modules / rename services, and on approval
-persists an ``ApprovedDecomposition`` — the file that gates code generation.
+It loads the proposed decomposition, applies the reviewer's changes, and on approval
+saves the ``ApprovedDecomposition`` that code generation reads.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ from core.context_pack import (
     ServiceProposal,
 )
 
-# a stable, colour-blind-friendly palette for the graph view
+# colour-blind-friendly colours for the graph
 _PALETTE = [
     "#4C78A8", "#F58518", "#54A24B", "#E45756", "#72B7B2",
     "#EECA3B", "#B279A2", "#FF9DA6", "#9D755D", "#BAB0AC",
@@ -25,10 +24,10 @@ _PALETTE = [
 def apply_reassignments(
     services: list[ServiceProposal], module_to_service: dict[str, str]
 ) -> list[ServiceProposal]:
-    """Rebuild the service list from an (edited) module→service mapping.
+    """Rebuild the service list from the edited module -> service mapping.
 
-    Preserves service metadata (description/rationale/kind) by name, drops empty
-    services, and creates a new service for any name introduced by the editor.
+    Keeps each service's description, rationale and kind, drops services with no
+    modules, and adds a service for any new name.
     """
     meta = {s.name: s for s in services}
     grouped: dict[str, list[str]] = {}
@@ -79,8 +78,9 @@ def initial_mapping(decomposition: Decomposition) -> dict[str, str]:
 def graph_to_dot(
     graph: GraphArtifact, assignment: dict[str, str], extraction_target: str = ""
 ) -> str:
-    """Render the dependency graph as Graphviz DOT, coloured by proposed service.
-    Cross-service edges are dashed to highlight the seams a migration must cut."""
+    """Dependency graph as Graphviz DOT, coloured by service. Edges between services are
+    dashed.
+    """
     services = sorted({assignment.get(n, "?") for n in graph.nodes})
     colour = {s: _PALETTE[i % len(_PALETTE)] for i, s in enumerate(services)}
 

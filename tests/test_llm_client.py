@@ -1,4 +1,4 @@
-"""LLM client: mock determinism, JSON extraction, real-mode guardrails."""
+"""LLM client: mock output, JSON extraction and real-mode checks."""
 from __future__ import annotations
 
 import pytest
@@ -52,8 +52,9 @@ def test_model_never_hardcoded_env(monkeypatch):
 
 
 def test_real_mode_wiring_with_fake_sdk(monkeypatch):
-    """Exercise the real code path with a faked Anthropic SDK: the client must
-    pass the env-configured model through and parse the JSON text response."""
+    """Run the real code path with a fake Anthropic SDK: the model from the env var must be
+    passed on and the JSON text parsed.
+    """
     import sys
     import types
 

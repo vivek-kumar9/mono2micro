@@ -1,7 +1,7 @@
 [project]
 name = "mono2micro"
 version = "0.1.0"
-description = "AI-driven monolith-to-microservice migration assistant"
+description = "Proposes and generates microservices from a monolith"
 requires-python = ">=3.11"
 
 [tool.pytest.ini_options]
@@ -9,7 +9,7 @@ testpaths = ["tests", "generated/tests"]
 python_files = ["test_*.py"]
 addopts = "-q"
 markers = [
-    "integration: end-to-end tests that boot the strangler topology in-process",
+    "integration: end-to-end tests that run the monolith, service and gateway in one process",
 ]
 
 [tool.setuptools]

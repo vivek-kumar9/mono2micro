@@ -1,4 +1,4 @@
-"""Dependency-graph and community-detection behaviour."""
+"""Dependency graph and community detection."""
 from __future__ import annotations
 
 from core.graph import (

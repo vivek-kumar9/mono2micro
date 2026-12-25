@@ -1,8 +1,7 @@
-"""Pydantic data models shared across every agent and phase.
+"""Pydantic models passed between the steps.
 
-These are the *inspectable* contracts between phases: each is serialised to
-JSON on disk so a human (or a test) can read exactly what one agent handed to
-the next.
+Each one is saved as JSON, so you can open the file and see what one step handed to the
+next.
 """
 from __future__ import annotations
 
@@ -45,7 +44,7 @@ class ClassInfo(BaseModel):
 
 
 class Dependency(BaseModel):
-    """A resolved dependency from this module onto another *internal* module."""
+    """A dependency from this module on another internal module."""
 
     target: str
     kind: Literal["import", "call", "attr"] = "import"
@@ -53,10 +52,10 @@ class Dependency(BaseModel):
 
 
 class ContextPack(BaseModel):
-    """Everything one agent needs to reason about a single module.
+    """What is known about one module.
 
-    ``responsibility`` is the natural-language field enriched by the LLM (or
-    the deterministic mock); every other field is derived by static analysis.
+    ``responsibility`` is written by the LLM (or mock). Everything else comes from
+    static analysis.
     """
 
     module: str
@@ -91,7 +90,7 @@ class DependencyEdge(BaseModel):
 
 
 class GraphArtifact(BaseModel):
-    """Serialisable dependency-graph snapshot (nodes + weighted edges)."""
+    """The dependency graph as plain nodes and weighted edges."""
 
     nodes: list[str]
     edges: list[DependencyEdge]
@@ -129,8 +128,9 @@ class ServiceProposal(BaseModel):
 
 
 class Decomposition(BaseModel):
-    """Result of decomposition. Keeps the *algorithmic* clusters and the
-    *LLM-refined* services separate so both signals stay inspectable."""
+    """Output of the decomposition. The raw clusters and the refined services are kept
+    separate so they can be compared.
+    """
 
     algorithmic_clusters: list[list[str]]
     algorithmic_modularity: float = 0.0

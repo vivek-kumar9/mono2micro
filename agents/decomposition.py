@@ -1,16 +1,12 @@
-"""Decomposition agent.
+"""Propose service boundaries from two signals:
 
-Proposes service boundaries by combining two *separately inspectable* signals:
+1. Structure: community detection on the module dependency graph (greedy modularity with
+   IDF edge weights, hubs left out; see ``core.graph``).
+2. Meaning: an LLM, or the mock, refines those clusters and names them. It splits a
+   cluster when a module's content clearly belongs to another domain.
 
-1. **Structural** — community detection on the module dependency graph
-   (greedy modularity on an IDF-weighted graph with infrastructure hubs
-   factored out; see ``core.graph``).
-2. **Semantic** — an LLM (or the deterministic mock) refines and *names* those
-   clusters into domain-driven bounded contexts, splitting clusters the graph
-   over-merged when the module-content domain signal is decisive.
-
-Both the raw algorithmic clusters and the refined services are returned so a
-reviewer can see exactly what each signal contributed.
+Both the raw clusters and the refined services are returned, so you can see what each
+step added.
 """
 from __future__ import annotations
 
@@ -28,7 +24,7 @@ from core.graph import (
 )
 
 
-# resolution grid searched when no explicit resolution is supplied
+# resolutions to try when none is given
 _RESOLUTION_GRID = (0.6, 0.8, 1.0, 1.2, 1.5, 1.8, 2.2)
 
 
@@ -62,7 +58,7 @@ class DecompositionEngine:
         if hubs:
             algorithmic_clusters.append(sorted(hubs))
 
-        # modularity of the algorithmic partition on the *plain* full graph
+        # modularity on the plain graph, without IDF weights
         full_undirected = to_undirected_weighted(digraph)
         algo_mod = modularity(full_undirected, algorithmic_clusters)
 
@@ -79,8 +75,9 @@ class DecompositionEngine:
 
     # ------------------------------------------------------------------ #
     def _select_resolution(self, idf_graph) -> float:
-        """Pick the resolution that maximises modularity — an *unsupervised*
-        choice that never consults the ground truth."""
+        """Pick the resolution with the highest modularity. The ground truth is never used
+        here.
+        """
         best_res, best_q = 1.0, float("-inf")
         for res in _RESOLUTION_GRID:
             comms = detect_communities(idf_graph, resolution=res)
@@ -121,7 +118,7 @@ class DecompositionEngine:
         return self._backfill_unassigned(services)
 
     def _backfill_unassigned(self, services: list[ServiceProposal]) -> list[ServiceProposal]:
-        """Guarantee every module ends up in exactly one service."""
+        """Make sure every module ends up in exactly one service."""
         assigned = {m for svc in services for m in svc.modules}
         missing = [p.module for p in self.analysis.packs if p.module not in assigned]
         if missing:

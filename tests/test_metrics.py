@@ -1,4 +1,4 @@
-"""Evaluation-harness correctness, pinned to hand-computed values."""
+"""Metrics checked against values worked out by hand."""
 from __future__ import annotations
 
 import math

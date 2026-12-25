@@ -1,5 +1,5 @@
 {
-  "description": "Gold-standard bounded-context labelling of the synthetic e-commerce monolith. Each source module is mapped to the microservice/domain it *should* belong to after decomposition. This is the reference partition the proposed decomposition is scored against (ARI, F1, etc.).",
+  "description": "Correct service for each module of the sample e-commerce monolith. The proposed decomposition is scored against this (ARI, F1 and so on).",
   "domain": "e-commerce order management",
   "extraction_target": "Orders",
   "realism_notes": "discovery (catalogue browse), rating (pricing) and basket (cart) are named for their mechanism rather than their domain, so a decomposition has to classify them from behaviour rather than filename. logistics spans two contexts: it is labelled Orders because it belongs to the order lifecycle, but its code manipulates warehouse stock, so a content-based classifier can reasonably place it under Inventory. Both cases are why mock-mode ARI lands below 1.0. Labels were not adjusted to raise the score.",
@@ -22,7 +22,7 @@
     },
     "Orders": {
       "kind": "microservice",
-      "description": "Cart and checkout orchestration — the first service extracted via strangler fig."
+      "description": "Cart and checkout orchestration. This is the first service extracted."
     },
     "Payments": {
       "kind": "microservice",

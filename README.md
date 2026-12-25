@@ -1,25 +1,25 @@
 # mono2micro
 
-A migration assistant that proposes microservice boundaries for a monolith,
-scores the proposal against a ground-truth partition, gates it behind human
-review, and generates a runnable strangler-fig topology from the approved
-result.
+mono2micro helps split a monolith into microservices. It proposes service
+boundaries, scores them against a known correct split, waits for a person to
+review and approve them, and then generates a runnable strangler-fig setup: the
+extracted service plus a gateway in front of the old monolith.
 
-It runs offline against a deterministic mock LLM, and identically against a real
-Anthropic key. There is no agent framework — a small orchestrator coordinates
-six single-purpose agents, and every step writes an inspectable artifact to
-disk.
+By default it runs offline with a mock LLM that always gives the same output. Add
+an Anthropic key and the same pipeline uses a real model. I didn't use an agent
+framework. A small orchestrator runs six agents one after another, and each step
+saves its output to a file you can open.
 
 ## Running it
 
 ```bash
 make install          # create .venv and install deps (once)
-make all              # analysis through codegen, non-interactive, mock LLM
+make all              # everything from analysis to codegen, with the mock LLM
 make test             # 65 tests, fully offline
-make demo             # strangler routing (Docker if present, else in-process)
+make demo             # requests through the gateway (Docker if available)
 ```
 
-For the interactive review instead of `make approve`:
+To review the proposal in the browser instead of running `make approve`:
 
 ```bash
 make analyze decompose
@@ -27,7 +27,7 @@ make review           # Streamlit: reassign, rename, approve
 make generate demo
 ```
 
-No credentials are needed. For the real LLM path:
+None of this needs an API key. To use a real LLM:
 
 ```bash
 export LLM_MODE=real ANTHROPIC_API_KEY=sk-... ANTHROPIC_MODEL=claude-sonnet-5
@@ -47,15 +47,15 @@ flowchart TB
         direction TB
         RA[repo_analyzer<br/>AST static analysis]
         DE[decomposition<br/>graph clustering + LLM refine]
-        MT[core/metrics<br/>evaluation harness]
+        MT[core/metrics<br/>evaluation]
         CA[contract_agent<br/>OpenAPI 3.1]
         CG[codegen_agent<br/>FastAPI service]
         RT[routing_agent<br/>strangler gateway]
         CT[contract_test_agent<br/>schema-conformance tests]
     end
 
-    LLM[llm_client<br/>Anthropic + deterministic mock]
-    HITL[review_ui/app.py<br/>Streamlit approval gate]
+    LLM[llm_client<br/>Anthropic or mock]
+    HITL[review_ui/app.py<br/>Streamlit review]
 
     M --> RA --> DE --> MT
     DE --> CA
@@ -70,7 +70,8 @@ flowchart TB
     CT --> OUT[generated/<br/>services · gateway · tests · contracts]
 ```
 
-Every arrow is a JSON, YAML or Markdown artifact on disk:
+Every arrow is a JSON, YAML or Markdown file on disk. In order, a full run looks
+like this:
 
 ```mermaid
 sequenceDiagram
@@ -93,16 +94,16 @@ sequenceDiagram
     MT-->>O: metrics.json + report.md
     Dev->>UI: make review
     UI->>UI: reassign / rename / inspect graph + metrics
-    UI-->>O: approved_decomposition.json opens the gate
+    UI-->>O: approved_decomposition.json
     Dev->>O: make generate
     O->>CG: emit service + gateway + contract tests
-    CG-->>Dev: generated/ topology
+    CG-->>Dev: generated/
 ```
 
 ## The sample monolith
 
-A Flask e-commerce app of 14 modules across 6 bounded contexts plus a shared
-kernel, with cross-cutting imports that make decomposition non-trivial.
+A Flask e-commerce app with 14 modules: 6 bounded contexts plus a shared kernel.
+Modules import across contexts, so splitting it isn't trivial.
 
 | Context | Modules |
 |---|---|
@@ -115,22 +116,23 @@ kernel, with cross-cutting imports that make decomposition non-trivial.
 | Notifications | `notifications` |
 
 `orders.checkout()` imports Catalog, Inventory, Payments, Users and
-Notifications. That is why pure modularity maximisation merges these contexts,
-and why a semantic signal is needed to separate them again.
+Notifications. Clustering on the graph alone therefore merges these contexts, and
+the content of each module is needed to separate them again.
 
-Three modules — `discovery`, `rating`, `basket` — are named for their mechanism
-rather than their domain, so classification has to work from behaviour rather
-than filenames. `logistics` sits across two contexts: it belongs to the Orders
-lifecycle but its code is warehouse-stock manipulation. `eval/ground_truth.json`
-holds the reference labels and documents these cases in `realism_notes`.
+A few modules are hard on purpose. `discovery`, `rating` and `basket` don't
+say in their names which domain they belong to, so the tool has to go by what the
+code does. `logistics` sits between two contexts: it is part of the order
+lifecycle, but its code moves warehouse stock. The correct labels are in
+`eval/ground_truth.json`, with notes on these cases under `realism_notes`.
 
 ## Dependency analysis
 
-`agents/repo_analyzer.py` walks the AST of each module and emits a context pack:
-imports (internal and external), functions, classes, Flask routes, and entity
-definitions. `core/graph.py` builds a weighted directed graph from the internal
-imports, applies IDF weighting to damp edges into shared-kernel hubs, and
-identifies the composition root and shared kernel by degree.
+`agents/repo_analyzer.py` parses each module and saves a context pack with its
+imports (internal and external), functions, classes, Flask routes and entities.
+`core/graph.py` builds a weighted directed graph from the internal imports. Nearly
+every module imports the shared kernel, so those edges get a lower weight (IDF),
+and the composition root and shared kernel are found from how many modules they
+import or are imported by.
 
 ## Decomposition and evaluation
 
@@ -149,23 +151,23 @@ flowchart LR
     SVC -. scored .-> EVAL
 ```
 
-The algorithmic clusters and the refined services are stored and scored
-separately, so the report attributes the result to each signal.
+The clusters from the graph and the services after LLM refinement are saved and
+scored separately, so you can see how much each step contributes.
 
-`core/metrics.py` implements every metric directly rather than calling sklearn
-or scipy, and the unit tests pin each one to a hand-computed value. It reports
-three families:
+`core/metrics.py` implements the metrics from scratch instead of calling sklearn or
+scipy, and the unit tests check them against values worked out by hand. There are
+three groups:
 
-- Clustering agreement, alignment-free: Adjusted Rand Index, Rand Index,
+- Clustering agreement, with no label matching: Adjusted Rand Index, Rand Index,
   pairwise precision/recall/F1, NMI, homogeneity, completeness, V-measure.
-- Per-service precision/recall/F1, after matching predicted to ground-truth
-  services one-to-one with the Hungarian algorithm.
+- Per-service precision/recall/F1, after matching each predicted service to a
+  ground-truth one with the Hungarian algorithm.
 - Graph structure: Newman modularity, cohesion, afferent and efferent coupling,
   instability `I = Ce/(Ca+Ce)`, inter-service cut ratio.
 
 ### Results
 
-Mock mode, reproducible with `make eval`:
+With the mock LLM. `make eval` gives the same numbers:
 
 | Partition | Services | ARI | NMI | Macro-F1 | Modularity Q | Cut ratio |
 |---|---|---|---|---|---|---|
@@ -177,51 +179,47 @@ Mock mode, reproducible with `make eval`:
 | per module | 14 | 0.000 | 0.814 | 0.748 | −0.103 | 1.000 |
 | ground truth | 7 | 1.000 | 1.000 | 1.000 | −0.121 | 0.836 |
 
-Structural clustering alone reaches ARI 0.169; it under-segments because the
-bounded contexts really are coupled. Semantic refinement lifts that to 0.839, a
-delta of +0.67 on this monolith.
+The graph alone reaches ARI 0.169. It finds too few services, because the contexts
+really do depend on each other. Refining the clusters by module content raises it
+to 0.839 (+0.67).
 
-The refined partition recovers 13 of 14 modules, including all three
-mechanism-named ones. The remaining error is `logistics`, filed under Inventory
-rather than Orders. Per-service F1 is 1.00 everywhere except Orders (0.80,
-recall) and Inventory (0.67, precision). The ground-truth labels were not
-adjusted to raise the score.
+13 of 14 modules end up in the right service, including `discovery`, `rating` and
+`basket`. The one mistake is `logistics`, which lands in Inventory instead of
+Orders. That is why Orders has an F1 of 0.80 (lower recall) and Inventory 0.67
+(lower precision), while every other service scores 1.00. I did not change the
+ground-truth labels to raise the score.
 
-Two calibration points make the headline number readable. The mean of 50 random
-partitions is ARI 0.021 ± 0.112, and naive modularity maximisation scores
-−0.050, so 0.839 reflects agreement rather than chance. ARI leads the table
-rather than NMI because NMI rewards fine partitions — `per_module` scores NMI
-0.814 at ARI 0.000.
+For comparison, 50 random partitions average an ARI of 0.021 ± 0.112, and
+maximising modularity gives −0.050, so 0.839 is well above chance. I use ARI as
+the main metric because NMI favours many small services: putting every module in
+its own service scores NMI 0.814 but ARI 0.000.
 
-Modularity is the wrong objective on this graph. The ground-truth partition
-itself scores Q = −0.121, because the shared kernel couples everything, so a
-partition optimising Q is further from the answer, not closer. The
-cohesion/coupling figures agree with the roles: Orders is the least stable
-service, depending on almost everything, and Platform the most stable, depended
-upon by almost everything.
+Modularity turned out to be a poor target here. The correct split itself scores
+Q = −0.121, because the shared kernel is connected to everything, so maximising Q
+moves away from the right answer. The coupling numbers do match what you'd expect:
+Orders is the least stable service (it depends on almost everything) and Platform
+the most stable (almost everything depends on it).
 
-## Human-in-the-loop review
+## Review step
 
-`streamlit run review_ui/app.py` shows the headline metrics, the dependency
-graph coloured by proposed service with cross-service edges dashed, per-module
-reassignment controls, and rename/new-service controls. Approving writes
+`streamlit run review_ui/app.py` shows the main metrics and the dependency graph,
+coloured by proposed service, with dashed edges between services. You can move
+modules to another service, rename services or add new ones. Approving writes
 `eval/approved_decomposition.json`.
 
-`make generate` refuses to run until that file exists and is approved.
-`make approve` is the non-interactive equivalent used by `make all` and writes
-the identical file.
+`make generate` won't run until that file exists and is approved. `make approve`
+writes the same file from the command line, and `make all` uses it.
 
 ## Service extraction
 
-From the approved Orders contract, three agents emit source rather than
-interpreting a spec at runtime:
+Once Orders is approved, three agents turn its contract into source code:
 
 ```
 generated/
   contracts/Orders.yaml            OpenAPI 3.1, typed schemas from entity annotations
-  services/orders/{main,models}.py FastAPI skeleton: pydantic models (topo-sorted),
+  services/orders/{main,models}.py FastAPI skeleton: pydantic models,
                                    stub handlers, /health, X-Served-By header
-  gateway/{routing,main}.py        strangler gateway + routes.yaml route table
+  gateway/{routing,main}.py        gateway + routes.yaml route table
   tests/test_orders_contract.py    pytest: status + JSON-Schema conformance
 ```
 
@@ -232,9 +230,9 @@ flowchart LR
     GW -->|everything else| OLD[monolith :8000<br/>Flask, unchanged]
 ```
 
-Requests for the extracted context reach the new service; everything else falls
-through to the monolith. The gateway sets `X-Gateway-Backend` and `X-Served-By`
-so routing is observable.
+Requests for `/orders` and `/cart` go to the new service, and everything else goes
+to the monolith. The gateway adds `X-Gateway-Backend` and `X-Served-By` headers, so
+you can see where each request went.
 
 `docker/` holds `Dockerfile.{monolith,service,gateway}`, `docker-compose.yml`
 and a `.dockerignore`. With Docker available:
@@ -247,13 +245,11 @@ curl -i localhost:8080/catalog/products  # X-Gateway-Backend: monolith
 docker compose -f docker/docker-compose.yml down
 ```
 
-`make verify-runtime` covers the same ground without a Docker daemon. It runs
-the exact commands the Dockerfiles use (`python -m monolith.app`,
-`uvicorn main:app`) as localhost processes and drives the gateway's real
-async-httpx forwarding path, confirming all three tiers come up healthy and that
-`/orders/*` routes to the new service while other paths route to the monolith.
-`make demo` prefers this check and falls back to the in-process
-`tests/test_strangler_integration.py` path if it cannot bind ports.
+`make verify-runtime` checks the same thing without Docker. It starts the monolith,
+the service and the gateway on localhost with the commands from the Dockerfiles,
+sends real HTTP requests through the gateway, and checks that `/orders/*` reaches
+the new service and other paths reach the monolith. Without Docker, `make demo`
+runs this check, and falls back to an in-process demo if it can't use the ports.
 
 ## Layout
 
@@ -263,10 +259,10 @@ mono2micro/
   agents/              orchestrator, six agents, llm_client
   core/                context_pack (pydantic) · graph · metrics
   review_ui/           Streamlit review app + review_logic
-  generated/           output: services, gateway, contracts, tests, artifacts
+  generated/           output: services, gateway, contracts, tests, JSON files
   eval/                ground_truth.json · metrics.json · report.md
   docker/              Dockerfiles + docker-compose.yml
-  tests/               tooling and strangler integration tests
+  tests/               unit tests and the end-to-end gateway test
   scripts/             demo.sh · local_demo.py · verify_runtime.sh
 ```
 
@@ -274,67 +270,53 @@ mono2micro/
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `LLM_MODE` | `mock` | `mock` (offline, deterministic) or `real` (Anthropic) |
+| `LLM_MODE` | `mock` | `mock` (offline) or `real` (Anthropic) |
 | `ANTHROPIC_MODEL` | `claude-sonnet-5` | model id, read from env |
-| `ANTHROPIC_API_KEY` | — | required only for `real` mode |
+| `ANTHROPIC_API_KEY` | none | required only for `real` mode |
 | `MONOLITH_URL` / `ORDERS_URL` | docker DNS | gateway backend URLs |
 
 See `.env.example`.
 
 ## Design decisions
 
-A few choices worth explaining, since they shape the results.
-
-**No agent framework.** The orchestrator is around 220 lines and each command is
-an explicit method that reads and writes JSON. LangChain or CrewAI would add a
-control flow I would then have to explain; here every intermediate state is a
-file you can open.
-
-**Two signals, kept separate.** Structural clustering and semantic refinement
-are stored and scored independently. Reporting only the combined number would
-hide which part is doing the work — and on this monolith, structure alone is
-worth ARI 0.169.
-
-**Metrics implemented directly.** sklearn would be one import, but the metrics
-are the substance of the evaluation, so they are written out and pinned to
-hand-computed values in the tests. The Hungarian matching for per-service F1 is
-the same story.
-
-**Mock LLM by default.** The mock is a keyword lexicon over the context packs,
-deterministic and offline. It makes the pipeline reproducible and testable
-without credentials, at the cost of being weaker than a real model on ambiguous
-modules.
-
-**Generated code, not runtime interpretation.** The codegen agents emit readable
-FastAPI source rather than serving from the OpenAPI document, because the output
-of a migration tool should be code a team can own and edit.
+- **No agent framework.** The orchestrator is about 220 lines, and each command is a
+  plain method that reads and writes JSON. LangChain or CrewAI would add
+  control flow that I'd then have to explain.
+- **Graph and refined results are scored separately.** One combined number would
+  hide that the graph alone only gets to ARI 0.169 on this monolith.
+- **Metrics written from scratch.** sklearn has most of them, but the evaluation
+  depends on these numbers, so they are written out and tested. The same goes for the
+  Hungarian matching.
+- **Mock LLM by default.** The mock counts domain keywords in each module. Anyone can
+  run the pipeline and get the same result without a key, but it is weaker than a
+  real model on ambiguous modules.
+- **Generated source code.** The service could be served straight from the OpenAPI
+  file, but after a migration a team needs code it can read and edit.
 
 ## Limitations
 
-- The sample monolith is synthetic and cleanly factored, and the mock refiner is
-  a keyword lexicon, so mock-mode scores are optimistic. Real codebases have
-  ambiguous and poorly-named modules where scores land lower.
-- Static analysis is import- and AST-based. It does not resolve dynamic
-  dispatch, runtime dependency injection, reflection, or calls made through
-  strings and configuration.
-- Generated handlers are stubs returning schema-valid examples. They encode the
-  shape of the contract, not business logic or persistence.
-- Data ownership and shared-database decoupling, the hardest part of a real
-  migration, are out of scope. The shared kernel is identified but not split.
+- The sample monolith is made up and cleanly organised, and the mock only matches
+  keywords, so these scores are optimistic. A real codebase with badly named
+  modules would score lower.
+- The analysis only sees imports and syntax. It misses dynamic dispatch, runtime
+  dependency injection, reflection, and calls made through strings or config.
+- The generated handlers are stubs that return example data. They have the right
+  shape but no business logic or database.
+- Splitting the shared database is the hardest part of a real migration, and this
+  project doesn't do it. It finds the shared kernel but doesn't split it.
 
 ## Future work
 
-- Replace the keyword mock with a real LLM refinement loop and report the ARI/F1
-  distribution across several open-source monoliths.
-- Add call-graph and data-flow edges rather than imports alone, and weight the
-  graph with co-change signal mined from git history.
-- Learn the clustering resolution and hub thresholds instead of searching a grid
-  against heuristics.
-- Generate a data-decomposition plan (per-service tables, anti-corruption
-  layers) and saga/outbox scaffolding for cross-service transactions.
-- Diff the extracted service against recorded monolith traffic rather than the
-  static schema alone.
-- CI that runs the pipeline and fails a PR when a refactor drops ARI or F1.
+- Run it with a real LLM on several open-source monoliths and report the spread of
+  ARI and F1.
+- Add call-graph and data-flow edges, and use git history to see which files change
+  together.
+- Learn the clustering resolution and hub thresholds instead of searching a grid.
+- Plan the database split too (tables per service, anti-corruption layers), with
+  saga/outbox code for transactions that cross services.
+- Compare the extracted service with recorded monolith traffic, not only with the
+  schema.
+- Run the pipeline in CI and fail a PR that lowers ARI or F1.
 
 ## Tests
 
@@ -342,8 +324,7 @@ of a migration tool should be code a team can own and edit.
 make test        # 65 tests, ~1s, offline
 ```
 
-Covering AST analysis, graph and hub behaviour, the metric suite pinned to
-hand-computed values, decomposition quality and determinism, OpenAPI generation
-and validation, LLM-client mock determinism and real-mode guardrails, the
-monolith's cross-context checkout, the review logic and approval gate, the
-generated contract tests, and the offline strangler integration.
+They cover the analyzer, the graph, the metrics (against values worked out by hand),
+the decomposition, the OpenAPI specs, the LLM client in both modes, checkout in the
+monolith, the review and approval step, the generated contract tests, and requests
+going through the gateway.

@@ -1,10 +1,10 @@
-"""Contract-test agent — generates pytest that checks the live service against
-its OpenAPI contract (status codes + response-body schema conformance).
+"""Generate pytest tests that check the service against its OpenAPI contract: status codes
+and response bodies.
 
-The generated tests drive the service via ``fastapi.testclient.TestClient`` (so
-``pytest generated/tests`` runs offline) and validate each response body against
-the contract's response schema using ``jsonschema`` (OpenAPI 3.1 == JSON Schema
-2020-12), with ``#/components/schemas`` refs rewritten to local ``$defs``.
+The tests call the service through ``fastapi.testclient.TestClient``, so ``pytest
+generated/tests`` runs offline. Each response body is validated with ``jsonschema``
+(OpenAPI 3.1 uses JSON Schema 2020-12), after the ``#/components/schemas`` refs are
+rewritten to local ``$defs``.
 """
 from __future__ import annotations
 
@@ -53,8 +53,8 @@ def _concretise(path: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Emitted test source — plain templates (no f-strings) so literal braces in the
-# generated code need no escaping.
+# Test source, as plain templates. With f-strings every brace in the generated
+# code would need escaping.
 # --------------------------------------------------------------------------- #
 _CONFTEST_TEMPLATE = '''"""Fixtures for the generated contract tests. AUTO-GENERATED."""
 from __future__ import annotations

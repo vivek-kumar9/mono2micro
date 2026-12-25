@@ -90,7 +90,7 @@ def seed() -> None:
 
 
 def reset() -> None:
-    """Clear every store *and* restart the id counters (used by tests/demos)."""
+    """Clear every store and reset the id counters (used by tests and demos)."""
     global _user_ids, _order_ids, _payment_ids, _notification_ids
     for store in (users, products, price_rules, inventory, carts,
                   orders, payments, notifications):
@@ -102,7 +102,7 @@ def reset() -> None:
 
 
 def snapshot() -> dict[str, Any]:
-    """Row counts per table — handy for a health/debug endpoint."""
+    """Row counts per table, for a health or debug endpoint."""
     return {
         "users": len(users),
         "products": len(products),

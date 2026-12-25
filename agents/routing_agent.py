@@ -1,10 +1,8 @@
-"""Routing agent — generates the strangler-fig gateway.
+"""Generate the strangler gateway.
 
-Emits a config-driven FastAPI gateway: a YAML route table maps URL prefixes to
-backends, extracted routes go to the new microservice and everything else falls
-through to the still-running monolith. The forwarding app is built by a factory
-that accepts injected HTTP clients, so the topology is testable in-process
-(httpx WSGI/ASGI transports) without Docker.
+The gateway is a FastAPI app driven by a YAML route table. Extracted URL prefixes go to
+the new service, and everything else goes to the monolith. HTTP clients can be passed
+in, so the tests run the whole setup in one process, without Docker.
 """
 from __future__ import annotations
 
@@ -61,7 +59,7 @@ class RoutingAgent:
 
 
 # --------------------------------------------------------------------------- #
-# Emitted gateway source (static logic; the route table is data-driven)
+# Gateway source. The code is fixed; only the route table changes.
 # --------------------------------------------------------------------------- #
 _ROUTING_PY = '''"""Strangler-fig gateway core.
 

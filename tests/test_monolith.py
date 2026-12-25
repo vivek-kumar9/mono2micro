@@ -1,4 +1,4 @@
-"""The synthetic monolith runs and its cross-context checkout works."""
+"""The sample monolith runs, and checkout works across modules."""
 from __future__ import annotations
 
 import pytest

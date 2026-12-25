@@ -1,11 +1,10 @@
-"""Streamlit human-in-the-loop review app.
+"""Streamlit app for reviewing the proposed services.
 
 Run with:  streamlit run review_ui/app.py   (or `make review`)
 
-Shows the proposed service boundaries, the dependency graph coloured by service,
-and the evaluation metrics. The reviewer can reassign modules, rename services,
-pick the extraction target, and APPROVE — which writes
-``eval/approved_decomposition.json``, which unlocks code generation.
+Shows the proposed services, the dependency graph coloured by service, and the metrics.
+The reviewer can move modules, rename services and pick which service to extract.
+Approving writes ``eval/approved_decomposition.json``, which code generation needs.
 """
 from __future__ import annotations
 
@@ -35,8 +34,8 @@ def _load():
 
 
 def main() -> None:
-    st.set_page_config(page_title="mono2micro — HITL review", layout="wide")
-    st.title("🧩 mono2micro — Decomposition Review (Human-in-the-Loop)")
+    st.set_page_config(page_title="mono2micro review", layout="wide")
+    st.title("mono2micro: decomposition review")
 
     if not (GENERATED / "decomposition.json").exists():
         st.error("No decomposition found. Run `make analyze decompose` first.")
@@ -55,7 +54,7 @@ def main() -> None:
     c4.metric("Cut ratio", f"{refined['structure']['cut_ratio']:.3f}")
 
     # --- editable assignment ---
-    st.subheader("Proposed service boundaries — edit as needed")
+    st.subheader("Proposed services (edit if needed)")
     if "mapping" not in st.session_state:
         st.session_state.mapping = rl.initial_mapping(decomposition)
     mapping = st.session_state.mapping
@@ -72,7 +71,7 @@ def main() -> None:
             current = mapping[module]
             resp = pack_by_module[module].responsibility if module in pack_by_module else ""
             choice = st.selectbox(
-                f"`{module}` — {resp[:60]}",
+                f"`{module}` - {resp[:60]}",
                 options,
                 index=options.index(current) if current in options else 0,
                 key=f"sel_{module}",
@@ -93,7 +92,7 @@ def main() -> None:
 
     st.subheader("Resulting services")
     for svc in services:
-        st.write(f"- **{svc.name}** [{svc.kind}] — `{', '.join(svc.modules)}`")
+        st.write(f"- **{svc.name}** [{svc.kind}]: `{', '.join(svc.modules)}`")
 
     # --- approval gate ---
     st.subheader("Approval gate (code generation is blocked until you approve)")
@@ -112,6 +111,6 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 else:
-    # `streamlit run` executes the module as __main__; when imported for tests we
-    # deliberately do nothing so importing this file has no side effects.
+    # `streamlit run` executes this file as __main__. Importing it (in tests) does
+    # nothing.
     pass

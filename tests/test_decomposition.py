@@ -1,4 +1,4 @@
-"""Decomposition quality and determinism."""
+"""Decomposition quality, and the same result on every run."""
 from __future__ import annotations
 
 from core.graph import build_digraph
@@ -33,27 +33,28 @@ def test_refinement_beats_algorithmic_baseline(decomposition, analysis, ground_t
         for m in c
     }
     algo = evaluate("algo", algo_assign, ground_truth, dg)
-    # the semantic layer must add value over structural clustering alone
+    # the refine step has to do better than clustering alone
     assert refined.pair.adjusted_rand_index > algo.pair.adjusted_rand_index
     assert refined.labelled.macro_f1 >= 0.8
 
 
 def test_refinement_is_strong_but_not_a_perfect_oracle(decomposition, analysis, ground_truth):
-    """Refined ARI should land in [0.75, 1.0): high agreement, but not perfect.
+    """The refined ARI should be high, but below 1.0.
 
-    A score of 1.0 would mean the mechanism-named modules and the
-    context-straddling `logistics` were all resolved, which the keyword refiner
-    does not manage. See eval/ground_truth.json -> realism_notes.
+    A score of 1.0 would mean `discovery`, `rating`, `basket` and `logistics` were all
+    placed correctly, which the keyword refiner doesn't manage. See realism_notes in
+    eval/ground_truth.json.
     """
     dg = build_digraph(analysis.packs)
     refined = evaluate("refined", decomposition.assignment(), ground_truth, dg)
     ari = refined.pair.adjusted_rand_index
-    assert 0.75 <= ari < 1.0, f"expected a believable, imperfect ARI, got {ari}"
+    assert 0.75 <= ari < 1.0, f"expected ARI in [0.75, 1.0), got {ari}"
 
 
 def test_neutral_named_modules_still_classified_by_content(decomposition, ground_truth):
-    """Renamed modules (discovery/rating/basket) must land in their true context —
-    proving the classifier reads behaviour, not the filename."""
+    """discovery, rating and basket must land in the right service even though their names
+    don't give it away.
+    """
     assignment = decomposition.assignment()
     assert assignment["discovery"] == ground_truth["discovery"]  # Catalog
     assert assignment["rating"] == ground_truth["rating"]        # Catalog

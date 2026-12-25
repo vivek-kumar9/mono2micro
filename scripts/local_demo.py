@@ -1,10 +1,10 @@
-"""Docker-free strangler-fig demo.
+"""Strangler demo without Docker.
 
-Boots the three tiers in-process (monolith WSGI + extracted service ASGI +
-generated gateway) and drives a handful of requests through the gateway,
-printing which backend actually served each one. This is the same topology
-`docker compose up` brings up, minus the containers — handy when Docker isn't
-available. Run:  python scripts/local_demo.py
+Runs the monolith, the extracted service and the generated gateway in one process, sends
+a few requests through the gateway, and prints which backend answered each one. It is
+the same setup as `docker compose up`, without the containers.
+
+Run:  python scripts/local_demo.py
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ def _load(name: str, path: Path):
 
 def main() -> int:
     if not (ORDERS_DIR / "main.py").exists() or not (GATEWAY_DIR / "routing.py").exists():
-        print("Generated topology missing — run `make generate` first.")
+        print("No generated code found. Run `make generate` first.")
         return 1
 
     sys.path.insert(0, str(ROOT))

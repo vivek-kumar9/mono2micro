@@ -1,10 +1,9 @@
-"""Contract agent — derives an OpenAPI 3.1 spec for each proposed service.
+"""Write an OpenAPI 3.1 spec for each proposed service.
 
-Endpoints come from the Flask routes owned by the service's modules; schemas
-are reconstructed from the monolith's dataclass entities (typed from their real
-annotations). The Orders spec is the source of truth for code generation:
-``codegen_agent`` builds the FastAPI service from it and ``contract_test_agent``
-validates the live service against it.
+Endpoints come from the Flask routes of the service's modules. Schemas are rebuilt from
+the monolith's dataclasses, using their type annotations. ``codegen_agent`` builds the
+FastAPI service from the Orders spec, and ``contract_test_agent`` tests the service
+against it.
 """
 from __future__ import annotations
 
@@ -15,7 +14,7 @@ import yaml
 
 from core.context_pack import Entity, RepoAnalysis, ServiceProposal
 
-# resource-name -> entity-name aliases where naive singularisation fails
+# resource name -> entity name, where dropping the "s" isn't enough
 _ENTITY_ALIASES = {"inventory": "InventoryItem", "item": "CartItem"}
 
 
@@ -23,7 +22,7 @@ class ContractAgent:
     def __init__(self, analysis: RepoAnalysis) -> None:
         self.analysis = analysis
         self.by_module = analysis.pack_by_module()
-        # global entity registry (entities live in the shared kernel / models.py)
+        # all entities (they live in the shared kernel, models.py)
         self.entities: dict[str, Entity] = {}
         for pack in analysis.packs:
             for ent in pack.entities:
@@ -37,7 +36,7 @@ class ContractAgent:
         for svc in services:
             routes = [r for m in svc.modules for r in self._routes(m)]
             if not routes:
-                continue  # e.g. Platform / shared kernel has no HTTP surface
+                continue  # Platform (the shared kernel) has no routes
             spec = self.generate_for_service(svc)
             fname = _slug(svc.name) + ".yaml"
             (out_dir / fname).write_text(
@@ -137,12 +136,9 @@ class ContractAgent:
         return None
 
     def _collect_schemas(self, roots: set[str]) -> dict:
-        # Set iteration order depends on PYTHONHASHSEED, which Python
-        # randomises per process. Seeding the stack from a bare set — and
-        # extending it with a bare set difference — made the emitted schema
-        # order vary from run to run, so `make contracts` produced a spurious
-        # diff on roughly three runs in four. Sort the traversal, and sort the
-        # result, so the generated specs are byte-stable.
+        # Set order depends on PYTHONHASHSEED, which changes per process. Without the
+        # sorting here and below, the schema order moved between runs and `make
+        # contracts` showed a diff even when nothing had changed.
         schemas: dict[str, dict] = {}
         stack = sorted(roots, reverse=True)   # reverse: pop() takes the last
         while stack:
@@ -198,11 +194,11 @@ class ContractAgent:
 # Validation
 # --------------------------------------------------------------------------- #
 def validate_spec(spec: dict) -> list[str]:
-    """Lightweight structural validation of an OpenAPI 3.1 document.
+    """Basic structural check of an OpenAPI 3.1 document.
 
-    Uses ``openapi-spec-validator`` if it happens to be installed, otherwise
-    falls back to dependency-free structural checks (version, non-empty paths,
-    every operation has responses, every ``$ref`` resolves).
+    Uses ``openapi-spec-validator`` if it is installed. Otherwise it checks the version,
+    that there are paths, that every operation has responses, and that every ``$ref``
+    resolves.
     """
     try:  # optional stronger validation
         from openapi_spec_validator import validate as _validate  # type: ignore

@@ -1,7 +1,7 @@
 """Platform: shared domain entities (the shared kernel of the monolith).
 
 Every bounded context imports from here, which makes ``models`` a natural
-hub in the dependency graph — exactly the kind of shared-kernel coupling a
+hub in the dependency graph, exactly the kind of shared-kernel coupling a
 real decomposition has to reason about.
 """
 from __future__ import annotations

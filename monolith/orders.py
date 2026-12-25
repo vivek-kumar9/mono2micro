@@ -1,6 +1,6 @@
 """Orders: checkout orchestration (the most cross-cutting module).
 
-Checkout touches Catalog, Inventory, Payments, Users and Notifications —
+Checkout touches Catalog, Inventory, Payments, Users and Notifications,
 which is precisely why Orders is the natural first service to extract with
 the strangler-fig pattern.
 """

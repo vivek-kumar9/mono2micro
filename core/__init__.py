@@ -1,1 +1,1 @@
-"""Core library: data models, dependency graph, and the evaluation harness."""
+"""Shared code: data models, dependency graph and evaluation metrics."""

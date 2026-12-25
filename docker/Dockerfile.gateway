@@ -1,6 +1,5 @@
-# The strangler-fig gateway (generated FastAPI). Routes extracted prefixes to the
-# new service and everything else to the monolith, using the route table baked in
-# at generation time (generated/gateway/routes.yaml).
+# The generated gateway. Sends /orders and /cart to the new service and everything
+# else to the monolith, following generated/gateway/routes.yaml.
 FROM python:3.11-slim
 
 WORKDIR /app

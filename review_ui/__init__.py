@@ -1,1 +1,1 @@
-"""Human-in-the-loop review UI (Streamlit) and its testable core logic."""
+"""Streamlit review app and the logic behind it."""

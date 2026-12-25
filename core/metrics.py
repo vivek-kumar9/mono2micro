@@ -1,25 +1,25 @@
-"""Evaluation harness for a proposed decomposition.
+"""Scores a proposed decomposition.
 
-Given a predicted partition (module -> service), the ground-truth partition
-(module -> domain) and the dependency graph, it reports:
+Takes the predicted partition (module -> service), the ground truth (module -> domain)
+and the dependency graph, and reports:
 
-Clustering agreement (label-free — needs no cluster/class alignment)
+Clustering agreement (no matching of labels needed)
     * Adjusted Rand Index (ARI)
-    * Rand Index + pairwise Precision / Recall / F1 (pair-counting)
-    * Normalized Mutual Information, Homogeneity, Completeness, V-measure
+    * Rand Index and pairwise precision / recall / F1
+    * Normalized Mutual Information, homogeneity, completeness, V-measure
 
-Per-service quality (needs alignment)
-    * Optimal one-to-one match of predicted services to ground-truth services
-      via the Hungarian algorithm (implemented from scratch), then
-      Precision / Recall / F1 per ground-truth service + macro/weighted means
+Per-service quality (labels matched first)
+    * one-to-one match of predicted and ground-truth services with the
+      Hungarian algorithm, then precision / recall / F1 per service, plus
+      macro and weighted means
 
-Graph-structural quality (uses the dependency graph, ground-truth-free)
-    * Newman modularity of the partition
-    * Cohesion (intra-service traffic) and coupling (afferent Ca / efferent Ce),
-      instability I = Ce / (Ca + Ce), and the global inter-service cut ratio
+Graph structure (no ground truth needed)
+    * Newman modularity
+    * cohesion (traffic inside a service), coupling (afferent Ca, efferent Ce),
+      instability I = Ce / (Ca + Ce), and the inter-service cut ratio
 
-Every metric is implemented here from first principles (no sklearn/scipy) so the
-formulas are inspectable; unit tests pin them to hand-computed values.
+The metrics are written out here instead of using sklearn or scipy. The unit tests
+compare them with values worked out by hand.
 """
 from __future__ import annotations
 
@@ -150,21 +150,21 @@ def info_metrics(pred: dict[str, str], truth: dict[str, str]) -> InfoMetrics:
 
 
 # --------------------------------------------------------------------------- #
-# Hungarian assignment (Kuhn–Munkres), from scratch — used for per-service P/R/F1
+# Hungarian assignment (Kuhn-Munkres), used for per-service P/R/F1
 # --------------------------------------------------------------------------- #
 def hungarian_min(cost: list[list[float]]) -> dict[int, int]:
-    """Optimal assignment minimising total cost. Returns {row: col}.
+    """Assignment with the lowest total cost. Returns {row: col}.
 
-    O(n^2 m) potentials implementation (Kuhn–Munkres), padded to a square
-    matrix so rectangular inputs work. Used with a *negated overlap* matrix to
-    obtain the maximum-overlap matching between predicted and true services.
+    O(n^2 m) version with potentials (Kuhn-Munkres). The matrix is padded to a square so
+    it can have more rows than columns or the other way round. Called with the negated
+    overlap matrix, which gives the matching with the most overlap.
     """
     if not cost or not cost[0]:
         return {}
     n0, m0 = len(cost), len(cost[0])
     size = max(n0, m0)
     big = max(max(row) for row in cost) + 1.0
-    # pad to square with a large constant so padded cells are never preferred
+    # pad to a square with a cost so high that padded cells are never chosen
     c = [[cost[i][j] if i < n0 and j < m0 else big for j in range(size)] for i in range(size)]
 
     INF = float("inf")
@@ -472,7 +472,7 @@ def evaluate(
     digraph: nx.DiGraph,
     extras: dict | None = None,
 ) -> DecompositionReport:
-    """Compute the full metric suite for one predicted partition."""
+    """All metrics for one predicted partition."""
     modules = _align(assignment, truth)
     return DecompositionReport(
         label=label,
@@ -517,11 +517,11 @@ def mean_random_report(
     modules: list[str], k: int, truth: dict[str, str], digraph: nx.DiGraph,
     trials: int = 30,
 ) -> dict:
-    """Average the metric suite over many random partitions.
+    """Average the metrics over many random partitions.
 
-    A single random draw is high-variance; averaging over ``trials`` gives a
-    stable ~0 anchor for ARI (which is chance-corrected), which is what makes the
-    'random scores near zero' calibration claim trustworthy."""
+    One random draw can score well by luck. The mean over ``trials`` draws shows that
+    ARI really is close to 0 for random partitions.
+    """
     import statistics as st
 
     aris, nmis, f1s, qs, cuts, nsvc = [], [], [], [], [], []
@@ -584,7 +584,7 @@ def render_report_md(
         f"**ground-truth services:** {rep.n_truth_services}\n"
     )
 
-    lines.append("\n## 1. Headline — proposed (LLM-refined) decomposition\n")
+    lines.append("\n## 1. Proposed decomposition (LLM-refined)\n")
     ca = rep.to_dict()["clustering_agreement"]
     lines.append("| Metric | Value | Meaning |")
     lines.append("|---|---|---|")
@@ -595,15 +595,15 @@ def render_report_md(
     lines.append(f"| Pairwise Precision / Recall / F1 | {_fmt(ca['pairwise_precision'])} / {_fmt(ca['pairwise_recall'])} / {_fmt(ca['pairwise_f1'])} | co-membership pair accuracy |")
     lines.append(f"| Macro / Weighted F1 (per-service) | {_fmt(rep.labelled.macro_f1)} / {_fmt(rep.labelled.weighted_f1)} | after optimal service alignment |")
     lines.append(f"| Modularity Q | {_fmt(rep.structure.modularity)} | structural quality of the partition on the dependency graph |")
-    lines.append(f"| Inter-service cut ratio | {_fmt(rep.structure.cut_ratio)} | fraction of dependency weight crossing service boundaries (lower = cleaner cut) |")
+    lines.append(f"| Inter-service cut ratio | {_fmt(rep.structure.cut_ratio)} | fraction of dependency weight crossing service boundaries (lower is better) |")
 
     lines.append("\n## 2. Per-service precision / recall / F1\n")
-    lines.append("Predicted services are optimally matched to ground-truth services (Hungarian algorithm).\n")
+    lines.append("Predicted services are matched to ground-truth services with the Hungarian algorithm.\n")
     lines.append("| Ground-truth service | Matched prediction | TP | Pred size | Truth size | Precision | Recall | F1 |")
     lines.append("|---|---|---|---|---|---|---|---|")
     for s in rep.labelled.per_service:
         lines.append(
-            f"| {s.truth_service} | {s.matched_prediction or '—'} | {s.tp} | "
+            f"| {s.truth_service} | {s.matched_prediction or '-'} | {s.tp} | "
             f"{s.predicted_size} | {s.truth_size} | {_fmt(s.precision)} | "
             f"{_fmt(s.recall)} | {_fmt(s.f1)} |"
         )
@@ -621,11 +621,10 @@ def render_report_md(
             f"{_fmt(c.cohesion_ratio)} |"
         )
 
-    lines.append("\n## 4. Baseline battery — is the metric suite well-calibrated?\n")
+    lines.append("\n## 4. Baselines\n")
     lines.append(
-        "The same metrics are computed for reference partitions. A good suite must "
-        "rank a random or trivial partition near zero and the true structure near one. "
-        "This is what makes the headline numbers trustworthy rather than lucky.\n"
+        "The same metrics for some reference partitions. ARI should be close to 0 for "
+        "random and trivial partitions and 1 for the ground truth.\n"
     )
     lines.append("| Partition | #Services | ARI | NMI | Macro-F1 | Modularity Q | Cut ratio |")
     lines.append("|---|---|---|---|---|---|---|")
@@ -685,11 +684,11 @@ def _interpretation(
         )
     if perm is not None:
         parts.append(
-            "- ARI is the headline rather than NMI: NMI is biased upward by fine "
+            "- ARI is the main metric, not NMI, because NMI goes up with fine "
             f"partitions. The `per_module` baseline scores NMI "
             f"{perm.info.normalized_mutual_information:.2f} at ARI "
-            f"{perm.pair.adjusted_rand_index:.2f}. ARI is chance-corrected and robust to "
-            "cluster count."
+            f"{perm.pair.adjusted_rand_index:.2f}. ARI is corrected for chance, so "
+            "the number of clusters doesn't inflate it."
         )
     gtq = reports.get("ground_truth")
     if gtq is not None:

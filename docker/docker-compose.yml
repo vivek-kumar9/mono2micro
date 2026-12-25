@@ -1,11 +1,11 @@
-# Strangler-fig topology: gateway in front of the (still-running) monolith and
-# the newly-extracted Orders service.
+# Gateway in front of the monolith and the extracted Orders service.
 #
-#   client ─▶ gateway :8080 ─┬─ /orders,/cart ─▶ orders-service :8000  (NEW)
-#                            └─ everything else ─▶ monolith :8000       (OLD)
+#   client -> gateway :8080
+#               /orders, /cart   -> orders-service :8000
+#               everything else  -> monolith :8000
 #
-# Prereq: run `make generate` first so generated/services + generated/gateway exist.
-# Then:   docker compose -f docker/docker-compose.yml up --build
+# Run `make generate` first, then:
+#   docker compose -f docker/docker-compose.yml up --build
 services:
   monolith:
     build:

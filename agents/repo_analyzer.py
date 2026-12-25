@@ -1,9 +1,8 @@
-"""Repo Analyzer agent — static analysis of the monolith via the ``ast`` module.
+"""Static analysis of the monolith with the ``ast`` module.
 
-Extracts, per module: imports (internal vs external, weighted by usage),
-functions, classes, Flask routes, and persistent entities. Then hands off to
-``core.graph`` to build the dependency graph and to the LLM (or mock) to
-enrich each context pack with a natural-language responsibility summary.
+For each module it collects imports (internal ones weighted by use), functions, classes,
+Flask routes and entities. ``core.graph`` then builds the dependency graph, and the LLM
+(or mock) adds a one-sentence summary of what the module does.
 """
 from __future__ import annotations
 
@@ -47,9 +46,9 @@ class RepoAnalyzer:
             self._enrich(pack)
         digraph = build_digraph(packs)
         analysis = RepoAnalysis(
-            # Repo-relative, matching ContextPack.path ("monolith/orders.py").
-            # An absolute path would leak the local directory layout and make
-            # generated/analysis.json irreproducible on any other machine.
+            # Relative to the repo ("monolith/orders.py", like ContextPack.path). An
+            # absolute path would show the local folder and make analysis.json different
+            # on every machine.
             root=self.root.name,
             packs=packs,
             graph=graph_artifact(digraph),
@@ -151,7 +150,7 @@ class RepoAnalyzer:
     def _count_usage(
         self, tree: ast.AST, module_alias: dict[str, str], name_from_module: dict[str, str]
     ) -> dict[str, dict]:
-        """Weight each internal target by import(+1) plus every referencing use."""
+        """Weight for each internal import: 1 for the import, plus 1 for each use."""
         usage: dict[str, dict] = {}
 
         def bump(target: str, kind: str) -> None:
@@ -295,7 +294,7 @@ class RepoAnalyzer:
 
     # ------------------------------------------------------------------ #
     def _resolve_internal_imports(self, packs: list[ContextPack]) -> None:
-        """Drop dependency edges to targets that are not real modules."""
+        """Drop edges to targets that aren't real modules."""
         known = {p.module for p in packs}
         for pack in packs:
             pack.imports_internal = [
@@ -303,7 +302,7 @@ class RepoAnalyzer:
             ]
 
     def _enrich(self, pack: ContextPack) -> None:
-        """Add the LLM (or mock) natural-language responsibility summary."""
+        """Add the one-sentence summary from the LLM (or mock)."""
         context = {
             "module": pack.module,
             "keywords": pack.keywords,

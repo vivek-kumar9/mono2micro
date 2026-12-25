@@ -20,7 +20,7 @@ install: ## Create venv and install dependencies
 analyze: ## Static analysis -> context packs + dependency graph
 	$(PYTHON) -m agents.orchestrator analyze
 
-decompose: ## Clustering + LLM refine + full evaluation harness
+decompose: ## Clustering, LLM refine and evaluation
 	$(PYTHON) -m agents.orchestrator decompose
 
 eval: decompose ## (Re)run evaluation and print the report
@@ -29,27 +29,27 @@ eval: decompose ## (Re)run evaluation and print the report
 contracts: ## Generate + validate OpenAPI 3.1 contracts per service
 	$(PYTHON) -m agents.orchestrator contracts
 
-review: ## Launch the Streamlit HITL review app (interactive gate)
+review: ## Open the Streamlit review app
 	$(PYTHON) -m streamlit run review_ui/app.py
 
-approve: ## Non-interactive approval (mirrors the Streamlit gate)
+approve: ## Approve from the command line, without the review app
 	$(PYTHON) -m agents.orchestrator approve
 
-generate: ## Codegen service + strangler gateway + contract tests (needs approval)
+generate: ## Generate the service, gateway and contract tests (needs approval)
 	$(PYTHON) -m agents.orchestrator generate
 
-demo: ## Run the strangler topology (docker if available, else in-process)
+demo: ## Run the monolith, service and gateway (Docker if available)
 	./scripts/demo.sh
 
-verify-runtime: ## Prove the exact container CMDs work over real HTTP (Docker-free)
+verify-runtime: ## Run the Dockerfile commands on localhost and check the routing (no Docker)
 	./scripts/verify_runtime.sh
 
-test: ## Run the whole test suite (tooling + generated contract + strangler)
+test: ## Run all tests
 	$(PYTHON) -m pytest
 
 pipeline: analyze decompose contracts ## Analysis through contracts (no approval)
 
-all: analyze decompose contracts approve generate ## Full non-interactive pipeline including codegen
+all: analyze decompose contracts approve generate ## Everything, including codegen, without the review app
 
 clean: ## Remove generated artifacts (keeps ground truth + source)
 	rm -rf generated/services generated/gateway generated/tests generated/contracts

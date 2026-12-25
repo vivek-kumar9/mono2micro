@@ -1,5 +1,5 @@
-"""Agents: the custom orchestrator and the specialised migration agents.
+"""The orchestrator and the migration agents.
 
-No third-party agent framework is used — each agent is a small, typed,
-inspectable module coordinated by ``orchestrator.py``.
+Each agent is a small typed module that ``orchestrator.py`` calls in turn. No agent
+framework is used.
 """

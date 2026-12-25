@@ -1,5 +1,4 @@
-# Keep the build context small and reproducible. Without this, `docker build`
-# ships the whole .venv (hundreds of MB) and .git to the daemon on every build.
+# Without this, every `docker build` would send .venv (hundreds of MB) and .git too.
 .venv/
 venv/
 .git/

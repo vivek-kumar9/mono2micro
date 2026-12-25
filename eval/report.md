@@ -6,7 +6,7 @@
 - **Predicted services:** 7  |  **ground-truth services:** 7
 
 
-## 1. Headline — proposed (LLM-refined) decomposition
+## 1. Proposed decomposition (LLM-refined)
 
 | Metric | Value | Meaning |
 |---|---|---|
@@ -17,11 +17,11 @@
 | Pairwise Precision / Recall / F1 | 0.900 / 0.818 / 0.857 | co-membership pair accuracy |
 | Macro / Weighted F1 (per-service) | 0.924 / 0.933 | after optimal service alignment |
 | Modularity Q | -0.097 | structural quality of the partition on the dependency graph |
-| Inter-service cut ratio | 0.818 | fraction of dependency weight crossing service boundaries (lower = cleaner cut) |
+| Inter-service cut ratio | 0.818 | fraction of dependency weight crossing service boundaries (lower is better) |
 
 ## 2. Per-service precision / recall / F1
 
-Predicted services are optimally matched to ground-truth services (Hungarian algorithm).
+Predicted services are matched to ground-truth services with the Hungarian algorithm.
 
 | Ground-truth service | Matched prediction | TP | Pred size | Truth size | Precision | Recall | F1 |
 |---|---|---|---|---|---|---|---|
@@ -48,9 +48,9 @@ Ca = afferent coupling (incoming), Ce = efferent coupling (outgoing), Instabilit
 | Platform | 4 | 21.000 | 95.000 | 20.000 | 0.174 | 0.154 |
 | Users/Auth | 2 | 2.000 | 6.000 | 18.000 | 0.750 | 0.077 |
 
-## 4. Baseline battery — is the metric suite well-calibrated?
+## 4. Baselines
 
-The same metrics are computed for reference partitions. A good suite must rank a random or trivial partition near zero and the true structure near one. This is what makes the headline numbers trustworthy rather than lucky.
+The same metrics for some reference partitions. ARI should be close to 0 for random and trivial partitions and 1 for the ground truth.
 
 | Partition | #Services | ARI | NMI | Macro-F1 | Modularity Q | Cut ratio |
 |---|---|---|---|---|---|---|
@@ -68,6 +68,6 @@ The same metrics are computed for reference partitions. A good suite must rank a
 - Structural clustering alone reaches ARI 0.17. Modularity maximisation under-segments here because the bounded contexts are coupled: checkout imports discovery, inventory, payments, users and notifications.
 - Semantic refinement lifts ARI to 0.84 (Δ = +0.67), splitting the coupled clusters into bounded contexts and consolidating the shared kernel into Platform. `logistics` is assigned to Inventory rather than Orders.
 - Calibration: over 50 random partitions the mean ARI is 0.02 ± 0.11, against 1.00 for the reference partition.
-- ARI is the headline rather than NMI: NMI is biased upward by fine partitions. The `per_module` baseline scores NMI 0.81 at ARI 0.00. ARI is chance-corrected and robust to cluster count.
+- ARI is the main metric, not NMI, because NMI goes up with fine partitions. The `per_module` baseline scores NMI 0.81 at ARI 0.00. ARI is corrected for chance, so the number of clusters doesn't inflate it.
 - Modularity is not a useful objective on this graph: the reference partition scores Q = -0.12, because the shared kernel couples every domain. Partitions that maximise Q (`louvain`, `greedy_raw`) score lower on agreement, not higher.
 - Cohesion and coupling: the proposed cut leaves 82% of dependency weight crossing service boundaries. Instability I ranks Orders least stable (it depends on most other modules) and Platform most stable (most modules depend on it).

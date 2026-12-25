@@ -1,15 +1,15 @@
-"""LLM client: a thin Anthropic wrapper with a deterministic mock mode.
+"""LLM client: a thin wrapper around the Anthropic API, with a mock mode.
 
-Two modes, selected by the ``LLM_MODE`` env var (or the constructor):
+``LLM_MODE`` (or the constructor) picks the mode:
 
-* ``mock`` (default) — no network, no key. Deterministic, task-aware responses
-  generated from the structured ``context`` passed by the caller. Makes the
-  whole pipeline reproducible and testable offline.
-* ``real`` — calls the Anthropic Messages API. The model is read from
-  ``ANTHROPIC_MODEL`` (never hardcoded); the key from ``ANTHROPIC_API_KEY``.
+* ``mock`` (default): no network and no key. Answers are built from the ``context`` the
+  caller passes in, so the same input always gives the same output and the pipeline can
+  be tested offline.
+* ``real``: calls the Anthropic Messages API, with the model from ``ANTHROPIC_MODEL``
+  and the key from ``ANTHROPIC_API_KEY``.
 
-Every call — in either mode — is appended to a JSONL trace so the reasoning
-of each agent step is inspectable after the fact.
+Every call in either mode is added to a JSONL trace file, so each step can be checked
+later.
 """
 from __future__ import annotations
 
@@ -20,8 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-# A conservative default model *identifier* (string is only a fallback; the
-# real value is expected to come from the ANTHROPIC_MODEL env var).
+# Fallback only. The model normally comes from the ANTHROPIC_MODEL env var.
 _DEFAULT_MODEL_ENV_FALLBACK = "claude-sonnet-5"
 
 MockHandler = Callable[[dict[str, Any]], dict[str, Any]]
@@ -29,7 +28,7 @@ _MOCK_HANDLERS: dict[str, MockHandler] = {}
 
 
 def mock_task(name: str) -> Callable[[MockHandler], MockHandler]:
-    """Register a deterministic mock handler for a named task."""
+    """Register the mock handler for a task."""
 
     def deco(fn: MockHandler) -> MockHandler:
         _MOCK_HANDLERS[name] = fn
@@ -52,9 +51,9 @@ class LLMConfig:
 
 
 class LLMClient:
-    """Task-oriented client. Callers pass a rendered ``system``/``user`` prompt
-    (used by real mode) *and* a structured ``context`` dict (used by mock mode),
-    so the same call site works identically in both modes."""
+    """Callers pass both a prompt (``system``/``user``, used in real mode) and a
+    ``context`` dict (used in mock mode), so the calling code is the same for both.
+    """
 
     def __init__(self, config: LLMConfig | None = None) -> None:
         self.config = config or LLMConfig()
@@ -79,7 +78,7 @@ class LLMClient:
         context: dict[str, Any],
         max_tokens: int | None = None,
     ) -> dict[str, Any]:
-        """Return a parsed JSON object from the model (or mock)."""
+        """Return the model's (or mock's) answer as a parsed JSON object."""
         raw = self.complete(
             task=task, system=system, user=user, context=context, max_tokens=max_tokens
         )
@@ -173,12 +172,12 @@ def _extract_json(text: str) -> dict[str, Any]:
 
 
 # --------------------------------------------------------------------------- #
-# Deterministic mock knowledge base + handlers
+# Mock mode: keywords and handlers
 # --------------------------------------------------------------------------- #
 
-# keyword -> domain lexicon. This is the *only* domain knowledge the mock has;
-# it votes over module *content* (routes, entity/field names, function names,
-# docstring words) — not privileged access to the ground truth.
+# keyword -> domain. This is all the domain knowledge the mock has. It counts these
+# words in the module's own content (routes, entity and field names, function names,
+# docstring words) and never sees the ground truth.
 DOMAIN_LEXICON: dict[str, list[str]] = {
     "Users/Auth": ["auth", "login", "logout", "session", "password", "register",
                     "token", "credential", "user", "profile", "account", "identity"],
@@ -197,7 +196,7 @@ DOMAIN_LEXICON: dict[str, list[str]] = {
                  "seed", "snapshot"],
 }
 
-# Modules that are structurally shared kernel regardless of keyword noise.
+# Shared kernel, whatever the keywords say.
 _SHARED_KERNEL = {"config", "db", "models", "app"}
 
 
@@ -211,7 +210,7 @@ def _domain_scores(tokens: list[str]) -> dict[str, int]:
 
 
 def vote_domain(tokens: list[str], module: str = "") -> str:
-    """Pick the best-matching domain for a bag of content tokens."""
+    """Pick the domain whose keywords appear most often in the tokens."""
     if module in _SHARED_KERNEL:
         return "Platform"
     scores = _domain_scores(tokens + [module])
@@ -244,19 +243,12 @@ def _mock_summarize_module(ctx: dict[str, Any]) -> dict[str, Any]:
 
 @mock_task("refine_decomposition")
 def _mock_refine_decomposition(ctx: dict[str, Any]) -> dict[str, Any]:
-    """Refine the algorithmic clusters into named bounded contexts.
+    """Turn the algorithmic clusters into named bounded contexts.
 
-    This is where the two signals are *fused*, deterministically:
-
-    * **Structural prior** — each module starts in its dependency cluster, and
-      that cluster's majority domain vote is its default label.
-    * **Domain reasoning** — a module is re-labelled to its own top content
-      domain only when that vote is *confident* (a strict margin over the
-      runner-up). Ambiguous modules stay with their structural cluster.
-    * Shared-kernel modules are consolidated into a Platform service.
-
-    So confidently-domain modules follow content (splitting coupled clusters
-    the graph merged), while ambiguous modules defer to graph structure.
+    * Every module starts with its cluster's majority domain.
+    * If the module's own keywords point clearly to one domain (more hits than the
+      runner-up), it moves there. Otherwise it stays with its cluster.
+    * Shared-kernel modules go into a Platform service.
     """
     clusters: list[list[str]] = ctx.get("clusters", [])
     module_tokens: dict[str, list[str]] = ctx.get("module_tokens", {})
@@ -270,7 +262,7 @@ def _mock_refine_decomposition(ctx: dict[str, Any]) -> dict[str, Any]:
         "Platform": "Shared kernel: configuration, persistence and models.",
     }
 
-    # structural prior: majority domain per cluster (Platform ignored unless pure)
+    # majority domain per cluster (Platform only counts if the cluster has nothing else)
     cluster_label: dict[str, str] = {}
     for cluster in clusters:
         votes: dict[str, int] = {}

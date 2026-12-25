@@ -1,5 +1,4 @@
-# The still-running monolith (Flask / WSGI). In a strangler migration this keeps
-# serving every route that has not yet been extracted.
+# The Flask monolith. It keeps serving every route that hasn't been extracted yet.
 FROM python:3.11-slim
 
 WORKDIR /app

@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Strangler-fig demo. Ensures the pipeline has run through code generation (non-interactive
-# approval), then brings up the topology with Docker if available, otherwise runs
-# the equivalent in-process demo.
+# Runs the pipeline up to code generation, then starts the monolith, the Orders
+# service and the gateway. Uses Docker if available, otherwise localhost.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -15,7 +14,7 @@ $PY -m agents.orchestrator generate
 
 if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
   echo ""
-  echo "==> Docker detected — bringing up monolith + orders-service + gateway"
+  echo "==> Docker found: starting monolith, orders-service and gateway"
   docker compose -f docker/docker-compose.yml up --build -d
   echo "    waiting for the gateway to become healthy..."
   for i in $(seq 1 30); do
@@ -32,11 +31,10 @@ if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; 
   echo "Bring it down with:  docker compose -f docker/docker-compose.yml down"
 else
   echo ""
-  echo "==> Docker not available — proving the exact container CMDs over real HTTP instead"
-  echo "    (this runs the same processes the Dockerfiles run, on localhost)"
+  echo "==> No Docker: running the same commands on localhost instead"
   if ! ./scripts/verify_runtime.sh; then
     echo ""
-    echo "==> real-process check unavailable — falling back to the in-process demo"
+    echo "==> that didn't work here, running the in-process demo instead"
     $PY scripts/local_demo.py
   fi
 fi

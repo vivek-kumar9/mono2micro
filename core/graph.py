@@ -1,8 +1,7 @@
-"""Dependency-graph construction and community detection.
+"""Builds the dependency graph and runs community detection on it.
 
-The dependency graph is the shared substrate for both the *algorithmic*
-signal (community detection here) and the *evaluation* (modularity /
-cohesion / coupling in ``core.metrics``).
+The graph is used twice: here to find clusters, and in ``core.metrics`` to measure
+modularity, cohesion and coupling.
 """
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from core.context_pack import ContextPack, DependencyEdge, GraphArtifact
 
 
 def build_digraph(packs: list[ContextPack]) -> nx.DiGraph:
-    """Directed, weighted dependency graph: an edge u->v means *u imports/uses v*."""
+    """Directed, weighted graph. An edge u -> v means u imports or uses v."""
     g = nx.DiGraph()
     for pack in packs:
         g.add_node(pack.module)
@@ -33,10 +32,10 @@ def build_digraph(packs: list[ContextPack]) -> nx.DiGraph:
 
 
 def to_undirected_weighted(digraph: nx.DiGraph) -> nx.Graph:
-    """Collapse direction, summing weights of reciprocal edges.
+    """Undirected version of the graph, with the weights of both directions added up.
 
-    Community detection operates on the undirected coupling graph: two modules
-    are "close" if there is heavy traffic between them in either direction.
+    Community detection uses this one: two modules are close if either depends heavily
+    on the other.
     """
     ug = nx.Graph()
     ug.add_nodes_from(digraph.nodes())
@@ -50,13 +49,12 @@ def to_undirected_weighted(digraph: nx.DiGraph) -> nx.Graph:
 
 
 def idf_weighted_graph(digraph: nx.DiGraph) -> nx.Graph:
-    """Undirected coupling graph with **inverse-dependency-frequency** weights.
+    """Undirected graph with inverse-dependency-frequency weights.
 
-    A dependency edge onto a module that *everyone* imports (a shared kernel such
-    as ``models``/``db``) carries almost no clustering signal — it is the graph
-    analogue of a stop-word. We scale each directed edge ``u -> v`` by
-    ``idf(v) = log(N / (1 + indeg(v)))`` so ubiquitous targets are damped and
-    discriminating dependencies dominate community detection.
+    Nearly every module imports the shared kernel (``models``, ``db``), so those edges
+    say little about which modules belong together, like stop words in text. Each edge
+    ``u -> v`` is scaled by ``idf(v) = log(N / (1 + indeg(v)))``, so common targets
+    count less.
     """
     n = digraph.number_of_nodes()
     indeg = dict(digraph.in_degree())
@@ -75,19 +73,15 @@ def idf_weighted_graph(digraph: nx.DiGraph) -> nx.Graph:
 def infrastructure_hubs(
     digraph: nx.DiGraph, source_frac: float = 0.6, sink_frac: float = 0.5
 ) -> set[str]:
-    """Automatically flag composition roots and shared-utility modules.
+    """Find the composition root and the shared-kernel modules.
 
-    * A **source hub** imports a large fraction of all modules *and is imported
-      by (almost) none* — a composition root / app factory. The in-degree guard
-      is what separates a real composition root from a merely well-connected
-      domain module such as ``orders`` (which imports many collaborators but is
-      itself imported by the composition root).
-    * A **sink hub** is imported by a large fraction of all modules (a shared
-      kernel: models, db, ...).
+    * Source hub: imports a large share of all modules and is imported by almost none,
+      like an app factory. The second condition matters, because ``orders`` also imports
+      many modules but is itself imported by the composition root.
+    * Sink hub: imported by a large share of all modules (models, db and so on).
 
-    Both are factored out before community detection and later consolidated into
-    a Platform/shared-kernel service — a standard "remove utility nodes" step
-    that keeps them from smearing the domain clusters together.
+    Both are left out of community detection, since they would pull unrelated domains
+    into one cluster, and are added back as a Platform service.
     """
     n = digraph.number_of_nodes()
     if n <= 2:
@@ -118,10 +112,10 @@ def graph_artifact(digraph: nx.DiGraph) -> GraphArtifact:
 def detect_communities(
     undirected: nx.Graph, resolution: float = 1.0
 ) -> list[list[str]]:
-    """Greedy modularity community detection (Clauset-Newman-Moore).
+    """Greedy modularity communities (Clauset-Newman-Moore).
 
-    Deterministic and dependency-free (networkx only). Returns communities as
-    sorted lists of module names, ordered by descending size.
+    Returns sorted lists of module names, largest community first. The result is the
+    same on every run.
     """
     if undirected.number_of_nodes() == 0:
         return []
@@ -136,7 +130,7 @@ def detect_communities(
 
 
 def louvain_communities(undirected: nx.Graph, seed: int = 7) -> list[list[str]]:
-    """Louvain community detection — reported alongside greedy for comparison."""
+    """Louvain communities, reported next to greedy for comparison."""
     if undirected.number_of_edges() == 0:
         return [[n] for n in sorted(undirected.nodes())]
     communities = nx.community.louvain_communities(

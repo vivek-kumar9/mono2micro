@@ -1,4 +1,4 @@
-"""Dispatcher for compound orchestrator commands (contracts / generate / all)."""
+"""Runs the longer commands: contracts, generate and all."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -30,7 +30,7 @@ def contracts(orch) -> dict[str, dict]:
 
 
 def generate(orch) -> None:
-    from agents import codegen  # imported here: only needed for `generate`
+    from agents import codegen  # only needed for `generate`
 
     codegen.run(orch)
 

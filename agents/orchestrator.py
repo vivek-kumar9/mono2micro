@@ -1,15 +1,15 @@
-"""Migration orchestrator and human-in-the-loop gate.
+"""Runs the migration steps, including the human approval step.
 
-Each command is a method that reads and writes JSON artifacts, so any step can
-be inspected or re-run on its own. ``python -m agents.orchestrator --help``.
+Each command reads and writes JSON files, so any step can be checked or re-run on its
+own. ``python -m agents.orchestrator --help`` lists them.
 
 Commands:
     analyze    static analysis -> context packs + dependency graph
-    decompose  clustering + LLM refine + evaluation harness
+    decompose  clustering + LLM refine + evaluation
     contracts  OpenAPI 3.1 spec per proposed service
-    review     print the review payload (Streamlit is the UI)
-    approve    non-interactive approval gate (mirrors the Streamlit write)
-    generate   codegen service skeleton + strangler gateway + tests
+    review     print what the reviewer sees (the UI is Streamlit)
+    approve    approve from the command line, without the UI
+    generate   write the service, the gateway and the tests
     all        analyze -> decompose -> contracts
 """
 from __future__ import annotations
@@ -168,7 +168,7 @@ class Orchestrator:
         }
 
     def approve(self, approver: str = "cli") -> ApprovedDecomposition:
-        """Non-interactive approval; writes the same gate file as the Streamlit app."""
+        """Approve without the UI. Writes the same file as the Streamlit app."""
         decomposition = self.load_decomposition()
         gt = json.loads(Paths.ground_truth.read_text())
         approved = ApprovedDecomposition(
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "approve":
         orch.approve()
     elif args.command in {"contracts", "generate", "all"}:
-        # imported lazily: only these subcommands need the codegen pipeline
+        # imported here because only these commands need code generation
         from agents import pipeline
 
         pipeline.dispatch(orch, args.command)

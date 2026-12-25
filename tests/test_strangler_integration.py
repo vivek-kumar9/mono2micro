@@ -1,12 +1,12 @@
-"""End-to-end strangler-fig proof WITHOUT Docker.
+"""End-to-end test of the strangler setup, without Docker.
 
-Boots the three tiers in-process and drives the generated gateway:
-* the extracted Orders service (FastAPI/ASGI) via an httpx ASGI sender,
-* the still-running monolith (Flask/WSGI) via a threaded WSGI sender,
-* the generated gateway routing between them.
+Runs three parts in one process:
+* the extracted Orders service (FastAPI) through an httpx ASGI sender,
+* the monolith (Flask) through a threaded WSGI sender,
+* the generated gateway that routes between them.
 
-Asserts that an Orders request is served by the NEW service and a Catalog
-request falls through to the monolith — the whole point of the pattern.
+An Orders request must reach the new service, and a Catalog request must reach the
+monolith.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ pytestmark = pytest.mark.integration
 
 
 class WsgiSender:
-    """Adapts the sync Flask/WSGI monolith to the gateway's async sender API."""
+    """Lets the async gateway call the sync Flask monolith."""
 
     def __init__(self, app) -> None:
         self.client = httpx.Client(
@@ -118,7 +118,7 @@ def test_catalog_route_falls_through_to_monolith(gateway_client):
     resp = gateway_client.get("/catalog/products")
     assert resp.status_code == 200
     assert resp.headers["X-Gateway-Backend"] == "monolith"
-    # real monolith data (not a stub) — products carry an effective_price
+    # real data from the monolith, not a stub: products have an effective_price
     products = resp.json()
     assert products and "effective_price" in products[0]
 
